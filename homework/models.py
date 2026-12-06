@@ -67,7 +67,31 @@ class TransformerPlanner(nn.Module):
         self.n_track = n_track
         self.n_waypoints = n_waypoints
 
-        self.query_embed = nn.Embedding(n_waypoints, d_model)
+        self.query_embed = nn.Embedding(
+            n_waypoints,
+            d_model,
+        )
+
+        self.input_proj = nn.Linear(
+            2,
+            d_model,
+        )
+
+        self.cross_attn = nn.MultiheadAttention(
+            embed_dim=d_model,
+            num_heads=8,
+            batch_first=True,
+        )
+
+        self.mlp = nn.Sequential(
+            nn.Linear(d_model, d_model),
+            nn.ReLU(),
+
+            nn.Linear(d_model, d_model),
+            nn.ReLU(),
+
+            nn.Linear(d_model, 2),
+        )
 
     def forward(
         self,
@@ -75,20 +99,33 @@ class TransformerPlanner(nn.Module):
         track_right: torch.Tensor,
         **kwargs,
     ) -> torch.Tensor:
-        """
-        Predicts waypoints from the left and right boundaries of the track.
 
-        During test time, your model will be called with
-        model(track_left=..., track_right=...), so keep the function signature as is.
+        batch_size = track_left.shape[0]
 
-        Args:
-            track_left (torch.Tensor): shape (b, n_track, 2)
-            track_right (torch.Tensor): shape (b, n_track, 2)
+        track = torch.cat(
+            [track_left, track_right],
+            dim=1,
+        )
 
-        Returns:
-            torch.Tensor: future waypoints with shape (b, n_waypoints, 2)
-        """
-        raise NotImplementedError
+        memory = self.input_proj(track)
+
+        queries = self.query_embed.weight.unsqueeze(0)
+
+        queries = queries.expand(
+            batch_size,
+            -1,
+            -1,
+        )
+
+        output, _ = self.cross_attn(
+            query=queries,
+            key=memory,
+            value=memory,
+        )
+
+        waypoints = self.mlp(output)
+
+        return waypoints
 
 
 class CNNPlanner(torch.nn.Module):
