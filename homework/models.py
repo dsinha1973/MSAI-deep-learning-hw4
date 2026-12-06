@@ -140,50 +140,88 @@ class CNNPlanner(torch.nn.Module):
         self.register_buffer(
             "input_mean",
             torch.as_tensor(INPUT_MEAN),
-            persistent=False
+            persistent=False,
         )
 
         self.register_buffer(
             "input_std",
             torch.as_tensor(INPUT_STD),
-            persistent=False
+            persistent=False,
         )
 
         self.backbone = nn.Sequential(
-            nn.Conv2d(3, 32, kernel_size=5, stride=2, padding=2),
+
+            nn.Conv2d(
+                3,
+                32,
+                kernel_size=5,
+                stride=2,
+                padding=2,
+            ),
+            nn.BatchNorm2d(32),
             nn.ReLU(),
 
-            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
+            nn.Conv2d(
+                32,
+                64,
+                kernel_size=3,
+                stride=2,
+                padding=1,
+            ),
+            nn.BatchNorm2d(64),
             nn.ReLU(),
 
-            nn.Conv2d(64, 128, kernel_size=3, stride=2, padding=1),
+            nn.Conv2d(
+                64,
+                128,
+                kernel_size=3,
+                stride=2,
+                padding=1,
+            ),
+            nn.BatchNorm2d(128),
             nn.ReLU(),
 
-            nn.Conv2d(128, 256, kernel_size=3, stride=2, padding=1),
+            nn.Conv2d(
+                128,
+                128,
+                kernel_size=3,
+                stride=2,
+                padding=1,
+            ),
+            nn.BatchNorm2d(128),
             nn.ReLU(),
 
-            nn.AdaptiveAvgPool2d((1, 1))
+            nn.AdaptiveAvgPool2d((1, 1)),
         )
 
         self.head = nn.Sequential(
+
             nn.Flatten(),
-
-            nn.Linear(256, 256),
-            nn.ReLU(),
-
-            nn.Linear(256, 128),
-            nn.ReLU(),
 
             nn.Linear(
                 128,
-                n_waypoints * 2
-            )
+                128,
+            ),
+            nn.ReLU(),
+
+            nn.Dropout(0.2),
+
+            nn.Linear(
+                128,
+                64,
+            ),
+            nn.ReLU(),
+
+            nn.Linear(
+                64,
+                n_waypoints * 2,
+            ),
         )
 
     def forward(
         self,
         image: torch.Tensor,
-        **kwargs
+        **kwargs,
     ) -> torch.Tensor:
 
         x = (
@@ -198,9 +236,8 @@ class CNNPlanner(torch.nn.Module):
         return x.reshape(
             x.shape[0],
             self.n_waypoints,
-            2
+            2,
         )
-
 
 
 MODEL_FACTORY = {
