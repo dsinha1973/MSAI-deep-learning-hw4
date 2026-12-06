@@ -100,21 +100,70 @@ class CNNPlanner(torch.nn.Module):
 
         self.n_waypoints = n_waypoints
 
-        self.register_buffer("input_mean", torch.as_tensor(INPUT_MEAN), persistent=False)
-        self.register_buffer("input_std", torch.as_tensor(INPUT_STD), persistent=False)
+        self.register_buffer(
+            "input_mean",
+            torch.as_tensor(INPUT_MEAN),
+            persistent=False
+        )
 
-    def forward(self, image: torch.Tensor, **kwargs) -> torch.Tensor:
-        """
-        Args:
-            image (torch.FloatTensor): shape (b, 3, h, w) and vals in [0, 1]
+        self.register_buffer(
+            "input_std",
+            torch.as_tensor(INPUT_STD),
+            persistent=False
+        )
 
-        Returns:
-            torch.FloatTensor: future waypoints with shape (b, n, 2)
-        """
-        x = image
-        x = (x - self.input_mean[None, :, None, None]) / self.input_std[None, :, None, None]
+        self.backbone = nn.Sequential(
+            nn.Conv2d(3, 32, kernel_size=5, stride=2, padding=2),
+            nn.ReLU(),
 
-        raise NotImplementedError
+            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+
+            nn.Conv2d(64, 128, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+
+            nn.Conv2d(128, 256, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+
+            nn.AdaptiveAvgPool2d((1, 1))
+        )
+
+        self.head = nn.Sequential(
+            nn.Flatten(),
+
+            nn.Linear(256, 256),
+            nn.ReLU(),
+
+            nn.Linear(256, 128),
+            nn.ReLU(),
+
+            nn.Linear(
+                128,
+                n_waypoints * 2
+            )
+        )
+
+    def forward(
+        self,
+        image: torch.Tensor,
+        **kwargs
+    ) -> torch.Tensor:
+
+        x = (
+            image
+            - self.input_mean[None, :, None, None]
+        ) / self.input_std[None, :, None, None]
+
+        x = self.backbone(x)
+
+        x = self.head(x)
+
+        return x.reshape(
+            x.shape[0],
+            self.n_waypoints,
+            2
+        )
+
 
 
 MODEL_FACTORY = {
